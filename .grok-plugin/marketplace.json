@@ -1,0 +1,15 @@
+{
+  "name": "kmc-rules",
+  "owner": {
+    "name": "Kamichanw",
+    "url": "https://github.com/Kamichanw"
+  },
+  "plugins": [
+    {
+      "name": "kmc-rules",
+      "source": "./skills",
+      "description": "Kamichanw's research codebase rules for coding agents.",
+      "category": "productivity"
+    }
+  ]
+}

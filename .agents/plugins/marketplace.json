@@ -1,0 +1,21 @@
+{
+  "name": "kmc-rules",
+  "interface": {
+    "displayName": "kmc-rules"
+  },
+  "plugins": [
+    {
+      "name": "kmc-rules",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/Kamichanw/kmc-rules.git",
+        "ref": "main"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

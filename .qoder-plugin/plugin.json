@@ -1,0 +1,13 @@
+{
+  "name": "kmc-rules",
+  "version": "0.1.0",
+  "description": "Kamichanw's research codebase rules for coding agents.",
+  "author": {
+    "name": "Kamichanw",
+    "url": "https://github.com/Kamichanw"
+  },
+  "homepage": "https://github.com/Kamichanw/kmc-rules",
+  "repository": "https://github.com/Kamichanw/kmc-rules",
+  "license": "MIT",
+  "skills": "./skills/"
+}
