@@ -1,0 +1,2 @@
+description = "Show the kmc-rules impact scoreboard for this repository"
+prompt = "Use the kmc-gain skill and follow it. Base ref: {{args}}"

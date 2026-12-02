@@ -1,0 +1,2 @@
+description = "Refactor existing code to kmc-rules at the current level"
+prompt = "Use the kmc-refactor skill and follow it. Level and scope: {{args}}"
