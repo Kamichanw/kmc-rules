@@ -25,7 +25,7 @@ kmc-rules is an Agent Skill that teaches coding agents how Kamichanw writes Pyth
 | Interfaces | An old signature kept as a compatibility shim | Every caller updated and the old path deleted |
 | Code organization | Single-use helpers, locals, and wrapper classes | Inlined code, with helpers kept beside the code that owns them |
 | Docstrings and tests | Docstrings that narrate the implementation; tests that assert the current experiment config | Docstrings for the caller-facing contract; small pytest tests of behavior |
-| Failures | `try/except Exception` around working code; re-checks of values the code itself produced | Catching only to recover or clean up, and letting the traceback through |
+| Failures | `try/except Exception` around working code; checks of values the code itself produced, rewritten from `assert` to `raise` or a `require()` helper | Catching only to recover or clean up, and keeping checks only for external input and drift between components |
 | Runs and outputs | Timestamped output directories | `outputs/{topic}/`, with names taken from the experiment and its parameters |
 | Research records | Findings left only in the chat | A dated entry in the week's `docs/work-memory/` file, with ongoing work in `docs/research-status.md` |
 
@@ -74,7 +74,7 @@ In Claude Code, `/kmc-rules:kmc-rules` loads it directly. In Claude Code and Cod
 |---|---|
 | `/kmc-review` | Reviews the current diff against the rules: only the changed lines, plus the callers and references the change left stale. Lists numbered findings with the rule and the fix, and changes no code. Name a target to change what it reviews: `staged`, a commit range, a branch, or a pull request. |
 | `/kmc-refactor [lite\|full] [path]` | Refactors existing code to the rules at the current level, and checks that a baseline run's outputs don't change. It shows the module plan before moving files. |
-| `/kmc-gain [base]` | Shows the impact scoreboard: counts of rule signals in your production code, such as copied functions, fallback reads, asserts, and undocumented or untyped public API, now and at a base commit. Read-only. |
+| `/kmc-gain [base]` | Shows the impact scoreboard: counts of rule signals in your production code, such as copied code, fallback reads, asserts and assert-like guards, and undocumented or untyped public API, now and at a base commit. Read-only. |
 
 In Claude Code the full names are `/kmc-rules:kmc-review`, `/kmc-rules:kmc-refactor`, and `/kmc-rules:kmc-gain`; in Codex, `$kmc-rules:kmc-review` and so on. A typical refactor: commit, run `/kmc-refactor`, then `/kmc-review` on the result and `/kmc-gain` to compare it with the commit.
 
@@ -85,7 +85,7 @@ kmc-rules has three levels. Name one when you load it, as in `/kmc-rules:kmc-rul
 | Level | While coding | With `/kmc-refactor` |
 |---|---|---|
 | `off` | No rules. | No rules. |
-| `lite` (default) | Every rule, within your current stack and layout: a rule that names a dependency or directory applies once the repository has it, and lite adds one only where the rule says so. Research records go in `docs/` and run outputs in `outputs/`. | Removes redundancy, merges copied logic, and divides `src/` and `tests/` into modules by role. |
+| `lite` (default) | Every rule, within your current stack and layout: a rule that names a dependency or directory applies once the repository has it, and lite adds one only where the rule says so. Research records go in `docs/` and run outputs in `outputs/`. | Removes redundancy, merges copied logic, and groups each directory by purpose. |
 | `full` | Every rule as written: new code uses the dependencies and directories the rules name, added if missing. | Also moves existing code onto that stack and layout. |
 
 ### Session hooks

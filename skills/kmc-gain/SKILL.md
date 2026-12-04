@@ -2,9 +2,9 @@
 name: kmc-gain
 description: >-
   Show the kmc-rules impact scoreboard: counts of rule signals in the repository's production
-  code, such as copied functions, fallback reads, asserts, broad excepts, library side effects,
-  undocumented or untyped public API, and long lines, for the current tree and a base commit.
-  One-shot and read-only. Use for /kmc-gain, or "what did kmc-refactor change".
+  code, such as copied code, fallback reads, asserts and assert-like guards, broad excepts,
+  library side effects, and gaps in public docstrings and types, for the current tree and a
+  base commit. One-shot and read-only. Use for /kmc-gain, or "what did kmc-refactor change".
 argument-hint: "[base-ref]"
 license: MIT
 ---
@@ -26,7 +26,7 @@ python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --base REF
 
 ## 2. Show
 
-Print the scanner's board unchanged in a code block; each row names the rule it measures. After it, add at most three lines: the largest change, the largest count left, and the command that addresses it (`kmc-review` for a diff, `kmc-refactor` for the rest). `kmc_scan.py --locations` lists where each signal is.
+Print the scanner's board unchanged in a code block. After it, add at most three lines: the largest change, the largest count left, and the command that addresses it (`kmc-review` for a diff, `kmc-refactor` for the rest).
 
 ## Honesty boundary
 

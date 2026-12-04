@@ -26,7 +26,7 @@ kmc-rules 是一个 Agent Skill，把 Kamichanw 写 Python 研究代码的约定
 | 接口 | 保留旧签名作为兼容层 | 更新所有调用方，删掉旧路径 |
 | 代码组织 | 只用一次的 helper、局部变量和包装类 | 直接内联，helper 放在所属的代码旁边 |
 | 文档与测试 | docstring 复述实现；测试断言当前实验配置的取值 | docstring 写调用方看得到的契约；用小而快的 pytest 测试行为 |
-| 失败处理 | 用 `try/except Exception` 包住正常代码；反复检查自己代码产出的值 | 只为恢复或清理而捕获异常，其余让 traceback 直接抛出 |
+| 失败处理 | 用 `try/except Exception` 包住正常代码；检查自己代码产出的值，或把这类检查从 `assert` 改写成 `raise` 或 `require()` 辅助函数 | 只为恢复或清理而捕获异常，只保留对外部输入和组件间漂移的检查 |
 | 运行产物 | 写进带时间戳的目录 | 写进 `outputs/{topic}/`，按实验和参数命名 |
 | 研究记录 | 结论只留在对话里 | 在当周的 `docs/work-memory/` 文件里记一条带日期的条目，进行中的工作写在 `docs/research-status.md` |
 
@@ -75,7 +75,7 @@ Copilot CLI、Gemini CLI、Qwen Code、Kimi Code、Devin CLI、Grok Build、Qode
 |---|---|
 | `/kmc-review` | 按规则审查当前 diff：只看改动的行，以及这次改动让其失效的调用方和引用。列出带编号的问题，写明对应规则和修法，不改代码。指定目标可以换审查范围：`staged`、commit 区间、分支或 PR。 |
 | `/kmc-refactor [lite\|full] [path]` | 按当前等级把已有代码重构到符合规则，并检查基线运行的输出没有变化。移动文件前会先给出模块划分方案。 |
-| `/kmc-gain [base]` | 展示 impact scoreboard：统计生产代码里的规则信号，比如重复定义的函数、fallback 读取、assert、缺 docstring 或类型标注的公开 API，对比当前和某个 base commit。只读。 |
+| `/kmc-gain [base]` | 展示 impact scoreboard：统计生产代码里的规则信号，比如重复的函数和代码块、fallback 读取、assert 及类 assert 的检查、缺 docstring 或类型标注的公开 API，对比当前和某个 base commit。只读。 |
 
 在 Claude Code 里完整名称是 `/kmc-rules:kmc-review`、`/kmc-rules:kmc-refactor` 和 `/kmc-rules:kmc-gain`；在 Codex 里是 `$kmc-rules:kmc-review` 等。典型的重构流程：先 commit，运行 `/kmc-refactor`，再对结果运行 `/kmc-review`，用 `/kmc-gain` 和那次 commit 对比。
 
@@ -86,7 +86,7 @@ kmc-rules 分三个等级。加载时指定一个，例如 `/kmc-rules:kmc-rules
 | 等级 | 写代码时 | 运行 `/kmc-refactor` 时 |
 |---|---|---|
 | `off` | 不应用规则。 | 不应用规则。 |
-| `lite`（默认） | 在仓库现有的技术栈和目录结构内应用所有规则：规则里提到的依赖或目录，仓库已经有了才按规则管理；只有规则明确要求时，lite 才会新增。研究记录放在 `docs/`，运行输出放在 `outputs/`。 | 删除冗余，合并重复的逻辑，并把 `src/` 和 `tests/` 按角色划分模块。 |
+| `lite`（默认） | 在仓库现有的技术栈和目录结构内应用所有规则：规则里提到的依赖或目录，仓库已经有了才按规则管理；只有规则明确要求时，lite 才会新增。研究记录放在 `docs/`，运行输出放在 `outputs/`。 | 删除冗余，合并重复的逻辑，并按用途划分各个目录。 |
 | `full` | 完整应用所有规则：新代码使用规则要求的依赖和目录，缺少的就补上。 | 另外把已有代码迁移到这套技术栈和目录结构上。 |
 
 ### 会话 hook

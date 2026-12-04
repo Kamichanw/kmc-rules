@@ -20,15 +20,17 @@ Check a change against the kmc-rules skill ([`../kmc-rules/SKILL.md`](../kmc-rul
 
 ## 2. Check
 
-- Check each changed line against the rules for code you write. Skip unchanged code, and leave reorganization the change didn't need, such as splitting modules or merging copies elsewhere, to `kmc-refactor`.
-- Run the scanner from the repository root on the lines the diff changed: `python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --changed <base>`, where `<skill-dir>` is this skill's directory and `<base>` is the commit the diff starts from (`HEAD` for uncommitted changes, `HEAD~1` for the last commit, the merge base for a branch). Check each signal it lists; one that holds is a finding. For staged changes it also sees unstaged edits, so skip signals on lines that aren't staged.
-- A changed contract is part of the change: search for the callers, messages, docstrings, tests, and docs it left stale, and report them even outside the diff.
+- Check each changed line against the rules for code you write, and leave reorganization the change didn't need, such as splitting modules or merging copies elsewhere, to `kmc-refactor`.
+- Run the scanner from the repository root on the lines the diff changed: `python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --changed <base>`, where `<skill-dir>` is this skill's directory and `<base>` is the commit the diff starts from (`HEAD` for uncommitted changes, `HEAD~1` for the last commit, the merge base for a branch). Check each signal it lists; one that holds is a finding. For staged changes it also sees unstaged edits, so skip signals on lines that aren't staged. A signal the change removed by reshaping code, such as an `assert` rewritten as `if not ...: raise`, still gets its rule's check.
+- A changed contract is part of the change: search for the callers, including those that load a module by path or look a name up with `getattr`, and the messages, docstrings, tests, and docs it left stale, and report them even outside the diff.
+- A value the change moves into configuration is part of it too: search the package for the literal it replaces.
+- When the change adds to a weekly work-memory file, check every entry in that file against the kmc-rules records rules.
 - Report a bug in the changed lines even when no rule names it.
 - Run the repository's linter on the changed files, and the tests that cover them when they are fast.
 
 ## 3. Confirm each finding
 
-- Every finding names the rule, the changed line, and what goes wrong because of it. Re-read the line to confirm it.
+- Every finding names the rule, the line, and what goes wrong because of it. Re-read the line to confirm it.
 - A conflict with the repository's own agent instructions isn't a finding; name it once at the end.
 - Propose the smallest fix that satisfies the rule.
 
