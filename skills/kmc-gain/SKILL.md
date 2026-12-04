@@ -21,7 +21,7 @@ Run the kmc-rules scanner from the repository root, with this skill's directory 
 python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --base REF
 ```
 
-- Base: the ref the user names. Nothing named: `HEAD` when the worktree has uncommitted changes; otherwise leave out `--base`, and the board shows the current counts only.
+- Base: the ref the user names. Nothing named: `HEAD` when the worktree has uncommitted changes; otherwise omit `--base` to show current counts only.
 - If the test suite runs in a few minutes, run it on the current tree and add one line under the board: `Tests: N passed, M failed.` Don't run it on the base.
 
 ## 2. Show
@@ -30,4 +30,4 @@ Print the scanner's board unchanged in a code block. After it, add at most three
 
 ## Honesty boundary
 
-The counts are signals from a static scan, not confirmed violations: a justified fallback or a deliberate `print` counts too. Don't turn them into claims about time, cost, or bugs saved, and don't print a number that the scanner or the test run didn't produce.
+Treat counts as static signals, not confirmed violations; never extrapolate time, cost, or bugs saved, or invent numbers the scanner or test run didn't produce.
