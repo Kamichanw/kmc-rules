@@ -1,6 +1,6 @@
 {
   "name": "kmc-rules",
-  "description": "Kamichanw's research codebase rules for coding agents.",
+  "description": "Kamichanw's Python codebase rules for coding agents.",
   "author": {
     "name": "Kamichanw",
     "url": "https://github.com/Kamichanw"
@@ -10,6 +10,6 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "kmc-rules",
-    "shortDescription": "Kamichanw's research codebase rules"
+    "shortDescription": "Kamichanw's Python codebase rules"
   }
 }

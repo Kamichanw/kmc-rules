@@ -1,7 +1,7 @@
 """Scan a repository's production code for kmc-rules signals: print a scoreboard, or where each signal is.
 
 Usage:
-    cd my-research-repo
+    cd my-repo
     python3 ../kmc-rules/skills/kmc-rules/scripts/kmc_scan.py --base HEAD~5     # scoreboard against 5 commits ago
     python3 ../kmc-rules/skills/kmc-rules/scripts/kmc_scan.py --locations       # where each signal is
     python3 ../kmc-rules/skills/kmc-rules/scripts/kmc_scan.py --changed main    # signals on lines changed since main
@@ -34,22 +34,14 @@ except ModuleNotFoundError:  # Python < 3.11 has no tomllib
 _SIGNALS = {
     "copies": ("Copied functions and blocks", "Reuse before adding"),
     "fallbacks": ("Fallback reads", "Read required values directly"),
-    "repeated_settings": ("Settings repeated across configs", "Experiment settings live in configs/"),
-    "config_defaults": ("Config defaults in Python", "Experiment settings live in configs/"),
-    "constant_fields": ("Single-value config fields", "Experiment settings live in configs/"),
+    "repeated_settings": ("Settings repeated across configs", "Keep configuration in one place"),
+    "config_defaults": ("Config defaults in Python", "Keep configuration in one place"),
     "env_drift": ("Env / .env.example drift", "Keep environment variables in .env"),
     "asserts": ("assert statements", "Don't guard against your own code"),
-    "guards": ("Assert-like guards", "Don't guard against your own code"),
     "broad_excepts": ("Broad except", "Let failures surface"),
-    "prints": ("print in library code", "Log what informs a decision"),
     "side_effects": ("Library side effects", "Keep process-wide state at the entry point"),
-    "path_imports": ("Code loaded by path", "Keep process-wide state at the entry point"),
     "example_imports": ("Imports from examples/", "Group directories by role"),
-    "local_imports": ("Local imports without a reason", "Import at module scope"),
-    "unshared_public": ("Public API unused outside module", "Mark visibility by production use"),
-    "single_use_helpers": ("Single-call private helpers", "Inline single-use code"),
     "undocumented": ("Public API without docstring", "Document the contract, not the implementation"),
-    "no_args": ("Docstrings without Args", "Document the contract, not the implementation"),
     "no_usage": ("Entry points without Usage", "Start each entry point with its usage"),
     "unannotated": ("Public functions not fully typed", "Mark visibility by production use"),
     "long_lines": ("Long lines", "Style"),
@@ -57,7 +49,7 @@ _SIGNALS = {
 _RECORD_RULES = (
     "Name outputs by what they contain",
     "Keep one work-memory file per week",
-    "Keep docs/research-status.md current",
+    "Keep docs/status.md current",
 )
 _SKIPPED_DIRS = {
     "tests",
@@ -83,7 +75,6 @@ _ENV_EXAMPLE_VAR = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
 _ENV_EXAMPLE_COMMENT_VAR = re.compile(r"^#\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=")
 _SETTING = re.compile(r"^\s*([A-Za-z_][\w.-]*):\s+([^#\s][^#]*?)\s*(?:#.*)?$")
 _TRIVIAL_SETTINGS = {"null", "true", "false", "[]", "{}", "|", "|+", "|-", ">", ">+", ">-"}
-_TRIVIAL_NUMBERS = {0.0, 1.0, -1.0}
 _MIN_SETTING_CHARS = 4  # shorter values, such as `8` or `1e-3`, repeat by coincidence
 _CONFIG_NAME = re.compile(r"cfg|config", re.IGNORECASE)
 _HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
@@ -97,6 +88,7 @@ _SIDE_EFFECT_CALLS = {
     "signal.signal",
 }
 _SIDE_EFFECT_ATTRIBUTES = {
+    "load_dotenv",
     "putenv",
     "unsetenv",
     "set_start_method",
@@ -104,23 +96,6 @@ _SIDE_EFFECT_ATTRIBUTES = {
     "set_default_dtype",
     "use_deterministic_algorithms",
 }
-_PATH_LOADERS = {"spec_from_file_location", "SourceFileLoader", "run_path", "run_module"}
-_CLI_DECORATORS = {"command", "group", "option", "argument", "pass_context", "pass_obj"}
-_NON_REGISTRATION_DECORATORS = {"dataclass", "staticmethod", "classmethod", "final", "lru_cache", "cache", "property"}
-_BOUNDARY_EXCEPTIONS = {
-    "FileNotFoundError",
-    "OSError",
-    "IOError",
-    "PermissionError",
-    "ImportError",
-    "ModuleNotFoundError",
-    "NotImplementedError",
-    "KeyError",
-    "LookupError",
-    "TimeoutError",
-    "ConnectionError",
-}
-_IO_GUARD_ATTRS = {"exists", "is_file", "is_dir", "is_symlink", "which"}
 _SYSTEM_ENV_VARS = {
     "PATH",
     "HOME",
@@ -158,23 +133,23 @@ _MIN_COPY_NODES = 20  # smaller functions, such as a Click group stub, aren't wo
 _SIMILAR = 0.75
 _BLOCK_STATEMENTS = 3
 _MIN_BLOCK_NODES = 40  # smaller blocks, such as opening and reading one file, repeat by convention
-_MAX_INLINE_HELPER_LINES = 8
 _TIMESTAMP_DIR = re.compile(
-    r"(?:^|[-_])(?:20\d{2}[-_]?(?:0[1-9]|1[0-2])[-_]?(?:0[1-9]|[12]\d|3[01])|\d{6,8}[_-]\d{6})(?:$|[-_])"
+    r"^(?:"
+    r"20\d{2}[-_]?(?:0[1-9]|1[0-2])[-_]?(?:0[1-9]|[12]\d|3[01])"
+    r"(?:[-_T]?(?:[01]\d|2[0-3])[-_:]?[0-5]\d[-_:]?[0-5]\dZ?)?"
+    r"|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-_T](?:[01]\d|2[0-3])[-_:]?[0-5]\d[-_:]?[0-5]\dZ?"
+    r"|(?:[01]\d|2[0-3])[-_:][0-5]\d[-_:][0-5]\dZ?"
+    r")$",
+    re.IGNORECASE,
 )
 _SESSION_DIR = re.compile(r"^(?:session|turn)[-_]?\d*$", re.IGNORECASE)
 _WEEKLY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 _ENTRY_HEADER = re.compile(r"^###\s+(\d{4}-\d{2}-\d{2})\b")
 _MD_LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)")
 _WORK_MEMORY_REF = re.compile(r"work-memory/(\d{4}-\d{2}-\d{2}\.md)")
+_WEEKLY_INDEX_HEADING = re.compile(r"memory|weekly|index|记忆|周报|索引", re.IGNORECASE)
 _STATUS_LABELS = {"settled", "provisional", "rejected", "retracted", "superseded"}
-_TEMPLATE_FIELDS = (
-    ("Status", re.compile(r"^\*\*(?:Status|状态)\b[^*]*\*\*\s*(.*)")),
-    ("Question", re.compile(r"^\*\*(?:Question|问题|变更)\b[^*]*\*\*")),
-    ("Lesson", re.compile(r"^\*\*(?:Lesson|教训|经验|启示)\b[^*]*\*\*")),
-    ("Verification", re.compile(r"^\*\*(?:Verification|验证)\b[^*]*\*\*")),
-    ("Artifacts", re.compile(r"^\*\*(?:Artifacts|产物|附件)\b[^*]*\*\*")),
-)
+_STATUS_FIELD = re.compile(r"^\*\*(?:Status|状态)\b[^*]*\*\*\s*(.*)")
 
 
 @dataclass(frozen=True)
@@ -222,6 +197,7 @@ def main() -> None:
         return
 
     line_length, excludes = _ruff_settings(repo)
+    script_modules = _project_script_modules(repo)
     paths = _git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
     now_sources = {
         path: (repo / path).read_text(encoding="utf-8", errors="replace")
@@ -233,7 +209,13 @@ def main() -> None:
         for path in paths
         if _is_test_py(path, excludes) and (repo / path).is_file()
     }
-    now, hits = _scan(now_sources, line_length, test_sources=now_tests)
+    now, hits = _scan(
+        now_sources,
+        line_length,
+        test_sources=now_tests,
+        script_modules=script_modules,
+        has_env_file=(repo / ".env").is_file(),
+    )
     if args.changed:
         changed = _changed_lines(repo, args.changed)
         hits = [
@@ -248,7 +230,7 @@ def main() -> None:
             base_paths = _git(repo, "ls-tree", "-r", "-z", "--name-only", args.base).split("\0")
             base_sources = _read_at_ref(repo, args.base, [path for path in base_paths if _is_scanned(path, excludes)])
             base_tests = _read_at_ref(repo, args.base, [path for path in base_paths if _is_test_py(path, excludes)])
-            base, _ = _scan(base_sources, line_length, test_sources=base_tests)
+            base, _ = _scan(base_sources, line_length, test_sources=base_tests, script_modules=script_modules)
         print(_render_board(base, now, base_ref=args.base, line_length=line_length))
 
 
@@ -277,13 +259,24 @@ def _ruff_settings(repo: Path) -> tuple[int, list[str]]:
     return settings.get("line-length", 120), [pattern.removeprefix("./").rstrip("/") for pattern in excludes]
 
 
+def _project_script_modules(repo: Path) -> set[str]:
+    """Return dotted module names declared as `[project.scripts]` entry points in `pyproject.toml`."""
+    path = repo / "pyproject.toml"
+    if tomllib is None or not path.is_file():
+        return set()
+    scripts = tomllib.loads(path.read_text(encoding="utf-8")).get("project", {}).get("scripts", {})
+    return {
+        target.split(":", 1)[0].strip() for target in scripts.values() if isinstance(target, str) and target.strip()
+    }
+
+
 def _is_scanned(path: str, excludes: list[str]) -> bool:
-    """Keep production Python, shell entry points, YAML, and root env/project files; skip tests and vendored code."""
+    """Keep production Python, shell entry points, YAML, and root env files; skip tests and vendored code."""
     parts = PurePosixPath(path).parts
     if not parts:
         return False
     name = parts[-1]
-    if len(parts) == 1 and name in {".env", ".env.example", "pyproject.toml"}:
+    if len(parts) == 1 and name in {".env", ".env.example"}:
         return True
     if any(part.startswith(".") or part in _SKIPPED_DIRS for part in parts[:-1]):
         return False
@@ -358,6 +351,8 @@ def _scan(
     line_length: int,
     *,
     test_sources: dict[str, str] | None = None,
+    script_modules: set[str] | None = None,
+    has_env_file: bool = False,
 ) -> tuple[Counter[str], list[_Hit]]:
     """Find every signal in the given files.
 
@@ -368,33 +363,28 @@ def _scan(
 
     Returns:
         The counts per signal, plus `files` (Python files scanned), `lines` (code lines), `largest` (code lines in
-        the largest module), `raises` (raise statements), and `unparsed` (Python files that failed to parse); and the
-        hits. For copied code and repeated settings, the count is the number of extra copies and the hits are every
-        copy.
+        the largest module), and `unparsed` (Python files that failed to parse); and the hits. For copied code and
+        repeated settings, the count is the number of extra copies and the hits are every copy.
     """
     counts = Counter()
     hits = []
     settings = defaultdict(list)
-    yaml_defaults: dict[str, dict[tuple[str, object], list[tuple[str, int]]]] = defaultdict(lambda: defaultdict(list))
     yaml_env_refs: list[tuple[str, str, int, str]] = []
     target_names: set[str] = set()
-    declared_env: dict[str, int] = {}
+    declared_env: set[str] = set()
     has_env_example = False
-    pyproject_text = ""
     trees = {}
     for path, source in sources.items():
         if path == ".env":
+            has_env_file = True
             hits.append(_Hit("env_drift", ".env", 1, ".env is tracked or not git-ignored"))
             continue
         if path == ".env.example":
             has_env_example = True
-            for number, line in enumerate(source.splitlines(), 1):
+            for line in source.splitlines():
                 stripped = line.strip()
                 if match := (_ENV_EXAMPLE_VAR.match(stripped) or _ENV_EXAMPLE_COMMENT_VAR.match(stripped)):
-                    declared_env.setdefault(match[1], number)
-            continue
-        if path == "pyproject.toml":
-            pyproject_text = source
+                    declared_env.add(match[1])
             continue
         lines = source.splitlines()
         if path.endswith(_CONFIG_SUFFIXES):
@@ -408,18 +398,10 @@ def _scan(
                 if not setting:
                     continue
                 key, value = setting.groups()
-                if key == "_target_":
+                if in_config_dir and key == "_target_":
                     target_names.add(value.strip().strip("'\"").rpartition(".")[2])
                 if in_config_dir and _is_distinctive(key, value):
                     settings[f"{key}: {value}"].append((path, number))
-                if (
-                    in_config_dir
-                    and key != "_target_"
-                    and value not in _TRIVIAL_SETTINGS
-                    and not value.startswith("${")
-                    and (norm := _normalize_yaml_value(value)) is not None
-                ):
-                    yaml_defaults[key.rpartition(".")[2]][norm].append((path, number))
             continue
         if path.endswith(_SHELL_SUFFIX):
             if not _USAGE.search(_shell_header(lines)):
@@ -439,41 +421,33 @@ def _scan(
         except SyntaxError:
             counts["unparsed"] += 1
 
-    guard_helpers = {node.name for tree in trees.values() for node in tree.body if _is_guard_helper(node)}
+    imported_by = _importers_by_module(trees)
     functions = []
     py_env_refs: list[tuple[str, str, int, str]] = []
     dotenv_place: tuple[str, int] | None = None
     for path, tree in trees.items():
         lines = sources[path].splitlines()
-        counts["raises"] += sum(isinstance(node, ast.Raise) for node in ast.walk(tree))
         functions += _functions(path, tree, lines)
-        library = not (path.startswith("scripts/") or _has_main_guard(tree))
-        visitor = _SignalVisitor(
-            path,
-            lines,
-            library=library,
-            guard_helpers=guard_helpers,
-            yaml_defaults=yaml_defaults,
-        )
+        module_names = _module_names(path)
+        is_imported = any(imported_by[name] - {path} for name in module_names)
+        is_script_module = bool(script_modules and (module_names & script_modules))
+        library = not (path.startswith("scripts/") or is_script_module or (_has_main_guard(tree) and not is_imported))
+        visitor = _SignalVisitor(path, lines, library=library, target_names=target_names)
         visitor.visit(tree)
         hits += visitor.hits
         py_env_refs += visitor.env_refs
         if dotenv_place is None and visitor.dotenv_line is not None:
             dotenv_place = (path, visitor.dotenv_line)
-        if _is_entry_point(path) and not _USAGE.search(ast.get_docstring(tree) or ""):
+        if (_is_entry_point(path) or is_script_module) and not _USAGE.search(ast.get_docstring(tree) or ""):
             line = tree.body[0].lineno if ast.get_docstring(tree) is not None else 1
             hits.append(_Hit("no_usage", path, line, lines[line - 1].strip() if lines else ""))
         for node, owner in _public_api(tree):
             text = lines[node.lineno - 1].strip()
-            docstring = ast.get_docstring(node)
-            if docstring is None:
+            if ast.get_docstring(node) is None:
                 hits.append(_Hit("undocumented", path, node.lineno, text))
             if isinstance(node, ast.ClassDef):
                 continue
             parameters = _parameters(node, is_method=owner is not None)
-            if docstring is not None and len(parameters) > 1 and "Args:" not in docstring:
-                if not _is_cli_callback(node):
-                    hits.append(_Hit("no_args", path, node.lineno, text))
             if node.returns is None or any(parameter.annotation is None for parameter in parameters):
                 hits.append(_Hit("unannotated", path, node.lineno, text))
 
@@ -484,8 +458,9 @@ def _scan(
             continue
         hits += _example_import_hits(path, test_tree, source.splitlines())
 
-    hits += _env_drift_hits(declared_env, has_env_example, yaml_env_refs, py_env_refs, dotenv_place, sources)
-    hits += _visibility_and_inline_hits(trees, sources, target_names, pyproject_text)
+    hits += _env_drift_hits(
+        declared_env, has_env_example, yaml_env_refs, py_env_refs, dotenv_place, has_env_file=has_env_file
+    )
 
     copies, copy_hits = _copies(functions)
     hits += copy_hits
@@ -526,21 +501,43 @@ def _is_distinctive(key: str, value: str) -> bool:
     return not value.startswith("${") or "oc.env:" in value
 
 
-def _is_guard_helper(node: ast.stmt) -> bool:
-    """Whether a module-level function only raises when the condition it was passed fails, as `require` does."""
-    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return False
-    body = node.body[1:] if ast.get_docstring(node) is not None else node.body
-    if not (
-        len(body) == 1
-        and isinstance(body[0], ast.If)
-        and not body[0].orelse
-        and len(body[0].body) == 1
-        and isinstance(body[0].body[0], ast.Raise)
-    ):
-        return False
-    parameters = {parameter.arg for parameter in _parameters(node, is_method=False)}
-    return any(isinstance(name, ast.Name) and name.id in parameters for name in ast.walk(body[0].test))
+def _module_names(path: str) -> set[str]:
+    """Return the dotted module names another file can import `path` by, under flat or `src/` layouts."""
+    parts = list(PurePosixPath(path).with_suffix("").parts)
+    if parts and parts[-1] == "__init__":
+        parts = parts[:-1]
+    if not parts:
+        return set()
+    names = {".".join(parts)}
+    if parts[0] == "src" and len(parts) > 1:
+        names.add(".".join(parts[1:]))
+    return names
+
+
+def _importers_by_module(trees: dict[str, ast.Module]) -> dict[str, set[str]]:
+    """Map each imported dotted module name to the production file paths that import it."""
+    importers: dict[str, set[str]] = defaultdict(set)
+    for path, tree in trees.items():
+        package_parts = list(PurePosixPath(path).parent.parts)
+        if package_parts and package_parts[0] == "src":
+            package_parts = package_parts[1:]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    importers[alias.name].add(path)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0 and node.module:
+                    importers[node.module].add(path)
+                    for alias in node.names:
+                        importers[f"{node.module}.{alias.name}"].add(path)
+                elif node.level > 0:
+                    base = package_parts[: max(0, len(package_parts) - (node.level - 1))]
+                    prefix = [*base, *node.module.split(".")] if node.module else base
+                    if prefix:
+                        importers[".".join(prefix)].add(path)
+                    for alias in node.names:
+                        importers[".".join([*prefix, alias.name])].add(path)
+    return importers
 
 
 # ------------------------------------------------------------------
@@ -662,9 +659,7 @@ def _copies(functions: list[_Function]) -> tuple[int, list[_Hit]]:
                     whole[find(whole, second)] = find(whole, first)
     sizes = Counter(find(whole, index) for index in candidates)
     anchors = {
-        index: (functions[index].line, functions[index].text)
-        for index in candidates
-        if sizes[find(whole, index)] > 1
+        index: (functions[index].line, functions[index].text) for index in candidates if sizes[find(whole, index)] > 1
     }
 
     # 2. Blocks shared by functions that aren't whole copies of each other
@@ -708,39 +703,17 @@ class _SignalVisitor(ast.NodeVisitor):
         partial setup.
     """
 
-    def __init__(
-        self,
-        path: str,
-        lines: list[str],
-        *,
-        library: bool,
-        guard_helpers: set[str],
-        yaml_defaults: dict[str, dict[tuple[str, object], list[tuple[str, int]]]],
-    ) -> None:
+    def __init__(self, path: str, lines: list[str], *, library: bool, target_names: set[str]) -> None:
         self.path = path
         self.lines = lines
         self.library = library
-        self.guard_helpers = guard_helpers
-        self.yaml_defaults = yaml_defaults
-        self.depth = 0  # functions enclosing the current node
-        self.in_guard_helper = False
+        self.target_names = target_names
         self.dotenv_line: int | None = None
         self.env_refs: list[tuple[str, str, int, str]] = []
         self.hits: list[_Hit] = []
 
-    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
-        self._check_default_args(node)
-        was_guard = self.in_guard_helper
-        self.in_guard_helper = was_guard or (self.depth == 0 and node.name in self.guard_helpers)
-        self.depth += 1
-        self.generic_visit(node)
-        self.depth -= 1
-        self.in_guard_helper = was_guard
-
-    visit_AsyncFunctionDef = visit_FunctionDef
-
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        if node.name.endswith("Config"):
+        if node.name in self.target_names:
             for field in node.body:
                 if not (isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name)):
                     continue
@@ -749,43 +722,27 @@ class _SignalVisitor(ast.NodeVisitor):
                 is_classvar = _dotted(base).rpartition(".")[2] == "ClassVar"
                 if name.startswith("_") or name == "model_config" or name.isupper() or is_classvar:
                     continue
-                text = self.lines[field.lineno - 1].strip()
-                if _single_value(field.annotation):
-                    self.hits.append(_Hit("constant_fields", self.path, field.lineno, text))
-                elif field.value is not None and _has_config_default(field.value):
-                    self.hits.append(_Hit("config_defaults", self.path, field.lineno, text))
+                if field.value is not None and _has_config_default(field.value):
+                    self._hit("config_defaults", field)
         self.generic_visit(node)
 
     def visit_Import(self, node: ast.Import) -> None:
-        if self.library and self.depth and not self._has_comment(node.lineno):
-            self._hit("local_imports", node)
         if any(alias.name == "examples" or alias.name.startswith("examples.") for alias in node.names):
             self._hit("example_imports", node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-        if self.library and self.depth and not self._has_comment(node.lineno):
-            self._hit("local_imports", node)
         if node.level == 0 and node.module and (node.module == "examples" or node.module.startswith("examples.")):
             self._hit("example_imports", node)
-
-    def visit_If(self, node: ast.If) -> None:
-        if not self.in_guard_helper and _is_inline_guard(node):
-            self._hit("guards", node)
-        self.generic_visit(node)
 
     def visit_Assert(self, node: ast.Assert) -> None:
         self._hit("asserts", node)
         self.generic_visit(node)
 
-    def visit_UnaryOp(self, node: ast.UnaryOp) -> None:
-        operand = node.operand
-        if isinstance(node.op, ast.Not) and isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
-            self._hit("guards", node)
-        self.generic_visit(node)
-
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
         caught = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
-        if any(exception is None or _dotted(exception) in {"Exception", "BaseException"} for exception in caught):
+        if any(
+            exception is None or _dotted(exception) in {"Exception", "BaseException"} for exception in caught
+        ) and not _always_reraises(node):
             self._hit("broad_excepts", node)
         self.generic_visit(node)
 
@@ -795,21 +752,17 @@ class _SignalVisitor(ast.NodeVisitor):
         receiver = name.rpartition(".")[0].rpartition(".")[2]
         if callee == "load_dotenv" and self.dotenv_line is None:
             self.dotenv_line = node.lineno
-        if name in {"os.environ.get", "os.getenv"} and node.args:
-            if isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-                self.env_refs.append((node.args[0].value, self.path, node.lineno, self.lines[node.lineno - 1].strip()))
         if (
-            (name == "getattr" and len(node.args) == 3 and _dotted(node.args[0]) != "self")
-            or (callee == "get" and node.args and _CONFIG_NAME.search(receiver))
-            or (name in {"os.environ.get", "os.getenv"} and len(node.args) == 2)
+            name in {"os.environ.get", "os.getenv"}
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            self.env_refs.append((node.args[0].value, self.path, node.lineno, self.lines[node.lineno - 1].strip()))
+        if (name == "getattr" and len(node.args) == 3 and _dotted(node.args[0]) != "self") or (
+            callee == "get" and node.args and _CONFIG_NAME.search(receiver)
         ):
             self._hit("fallbacks", node)
-        if callee in self.guard_helpers:
-            self._hit("guards", node)
-        if callee in _PATH_LOADERS or name == "exec":
-            self._hit("path_imports", node)
-        if self.library and name == "print":
-            self._hit("prints", node)
         if self.library and (name in _SIDE_EFFECT_CALLS or callee in _SIDE_EFFECT_ATTRIBUTES):
             self._hit("side_effects", node)
         self.generic_visit(node)
@@ -861,37 +814,16 @@ class _SignalVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        targets = node.targets
-        if self.library and any(isinstance(t, ast.Subscript) and _dotted(t.value) == "os.environ" for t in targets):
+        if self.library and any(
+            (isinstance(t, ast.Subscript) and _dotted(t.value) in {"os.environ", "sys.argv"})
+            or _dotted(t) == "sys.argv"
+            for t in node.targets
+        ):
             self._hit("side_effects", node)
         self.generic_visit(node)
 
-    def _check_default_args(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
-        if not self.yaml_defaults:
-            return
-        positional = [*node.args.posonlyargs, *node.args.args]
-        pairs = list(zip(positional[len(positional) - len(node.args.defaults) :], node.args.defaults))
-        pairs += [
-            (arg, default)
-            for arg, default in zip(node.args.kwonlyargs, node.args.kw_defaults)
-            if default is not None
-        ]
-        for arg, default in pairs:
-            values = self.yaml_defaults.get(arg.arg)
-            if not values:
-                continue
-            norm = _normalize_ast_value(default)
-            if norm is not None and norm in values:
-                places = ", ".join(f"{path}:{line}" for path, line in values[norm])
-                hit_text = f"{arg.arg}={ast.unparse(default)}   ≈ {places}"
-                self.hits.append(_Hit("config_defaults", self.path, default.lineno, hit_text))
-
     def _hit(self, signal: str, node: ast.expr | ast.stmt | ast.excepthandler) -> None:
         self.hits.append(_Hit(signal, self.path, node.lineno, self.lines[node.lineno - 1].strip()))
-
-    def _has_comment(self, line: int) -> bool:
-        """Whether a statement carries a comment on its own line or the line before."""
-        return "#" in self.lines[line - 1] or (line > 1 and self.lines[line - 2].lstrip().startswith("#"))
 
 
 def _dotted(node: ast.AST | None) -> str:
@@ -903,15 +835,50 @@ def _dotted(node: ast.AST | None) -> str:
     return ""
 
 
-def _single_value(annotation: ast.expr) -> bool:
-    """Whether a type admits one value: a one-value `Literal`, or a fixed-length tuple of them."""
-    if not isinstance(annotation, ast.Subscript):
+def _always_reraises(handler: ast.ExceptHandler) -> bool:
+    """Whether every control-flow path through an `except` handler unconditionally re-raises."""
+
+    def exits_early(block: list[ast.stmt], *, in_loop: bool = False) -> bool:
+        for stmt in block:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            if isinstance(stmt, ast.Return) or (not in_loop and isinstance(stmt, (ast.Break, ast.Continue))):
+                return True
+            if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+                if exits_early(stmt.body, in_loop=True) or exits_early(stmt.orelse, in_loop=in_loop):
+                    return True
+                continue
+            for _, value in ast.iter_fields(stmt):
+                if isinstance(value, list) and value and isinstance(value[0], ast.stmt):
+                    if exits_early(value, in_loop=in_loop):
+                        return True
+            for child in ast.iter_child_nodes(stmt):
+                if isinstance(child, ast.ExceptHandler) and exits_early(child.body, in_loop=in_loop):
+                    return True
+                if type(child).__name__ == "match_case" and exits_early(child.body, in_loop=in_loop):
+                    return True
         return False
-    container = _dotted(annotation.value).rpartition(".")[2]
-    elements = annotation.slice.elts if isinstance(annotation.slice, ast.Tuple) else [annotation.slice]
-    if container == "Literal":
-        return len(elements) == 1
-    return container in {"tuple", "Tuple"} and all(_single_value(element) for element in elements)
+
+    def ends_with_reraise(block: list[ast.stmt]) -> bool:
+        if not block:
+            return False
+        last = block[-1]
+        if isinstance(last, ast.Raise):
+            return last.exc is None or (
+                handler.name is not None and isinstance(last.exc, ast.Name) and last.exc.id == handler.name
+            )
+        if isinstance(last, ast.If):
+            return bool(last.orelse) and ends_with_reraise(last.body) and ends_with_reraise(last.orelse)
+        if isinstance(last, (ast.With, ast.AsyncWith)):
+            return ends_with_reraise(last.body)
+        if isinstance(last, ast.Try) or type(last).__name__ == "TryStar":
+            return ends_with_reraise(last.finalbody) or (
+                ends_with_reraise(last.orelse if last.orelse else last.body)
+                and all(ends_with_reraise(inner.body) for inner in last.handlers)
+            )
+        return False
+
+    return bool(handler.body) and not exits_early(handler.body) and ends_with_reraise(handler.body)
 
 
 def _has_main_guard(tree: ast.Module) -> bool:
@@ -925,7 +892,7 @@ def _has_main_guard(tree: ast.Module) -> bool:
 
 
 def _has_config_default(value: ast.expr) -> bool:
-    """Whether a `*Config` field initializer supplies a default rather than pure `Field(...)` constraints."""
+    """Whether a Hydra target field initializer supplies a default rather than pure `Field(...)` constraints."""
     if isinstance(value, ast.Call) and _dotted(value.func).rpartition(".")[2] in {"Field", "field"}:
         if value.args and not (isinstance(value.args[0], ast.Constant) and value.args[0].value is Ellipsis):
             return True
@@ -937,79 +904,13 @@ def _has_config_default(value: ast.expr) -> bool:
     return True
 
 
-def _is_inline_guard(node: ast.If) -> bool:
-    """Whether a single-branch `if ...: raise` resembles an internal `assert` rewritten as a raise."""
-    if node.orelse or len(node.body) != 1 or not isinstance(node.body[0], ast.Raise):
-        return False
-    exc = node.body[0].exc
-    exc_name = _dotted(exc.func if isinstance(exc, ast.Call) else exc).rpartition(".")[2] if exc is not None else ""
-    if exc_name == "AssertionError":
-        return True
-    if exc_name in _BOUNDARY_EXCEPTIONS:
-        return False
-    test = node.test
-    if any(isinstance(child, ast.Call) and _dotted(child.func) == "isinstance" for child in ast.walk(test)):
-        return True
-    if (
-        isinstance(test, ast.Compare)
-        and any(isinstance(op, (ast.Is, ast.IsNot)) for op in test.ops)
-        and any(isinstance(comp, ast.Constant) and comp.value is None for comp in test.comparators)
-    ):
-        return True
-    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-        io_check = any(
-            isinstance(child, ast.Call)
-            and (
-                _dotted(child.func).rpartition(".")[2] in _IO_GUARD_ATTRS
-                or _dotted(child.func).startswith("os.path.")
-            )
-            for child in ast.walk(test.operand)
-        )
-        return not io_check
-    return False
-
-
-def _normalize_yaml_value(raw: str) -> tuple[str, object] | None:
-    stripped = raw.strip()
-    if len(stripped) >= 2 and stripped[0] == stripped[-1] and stripped[0] in {"'", '"'}:
-        text = stripped[1:-1]
-        return ("str", text) if len(text) >= _MIN_SETTING_CHARS else None
-    try:
-        number = float(stripped)
-    except ValueError:
-        return ("str", stripped) if len(stripped) >= _MIN_SETTING_CHARS else None
-    return None if number in _TRIVIAL_NUMBERS else ("num", number)
-
-
-def _normalize_ast_value(node: ast.expr) -> tuple[str, object] | None:
-    value: object
-    if isinstance(node, ast.Constant):
-        value = node.value
-    elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
-        if isinstance(node.operand.value, (int, float)) and not isinstance(node.operand.value, bool):
-            value = -node.operand.value
-        else:
-            return None
-    else:
-        return None
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, (int, float)):
-        number = float(value)
-        return None if number in _TRIVIAL_NUMBERS else ("num", number)
-    if isinstance(value, str):
-        return ("str", value) if len(value) >= _MIN_SETTING_CHARS else None
-    return None
-
-
 def _example_import_hits(path: str, tree: ast.Module, lines: list[str]) -> list[_Hit]:
     hits = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import) and any(
-            alias.name == "examples" or alias.name.startswith("examples.") for alias in node.names
-        ):
-            hits.append(_Hit("example_imports", path, node.lineno, lines[node.lineno - 1].strip()))
-        elif (
+        if (
+            isinstance(node, ast.Import)
+            and any(alias.name == "examples" or alias.name.startswith("examples.") for alias in node.names)
+        ) or (
             isinstance(node, ast.ImportFrom)
             and node.level == 0
             and node.module
@@ -1020,12 +921,13 @@ def _example_import_hits(path: str, tree: ast.Module, lines: list[str]) -> list[
 
 
 def _env_drift_hits(
-    declared: dict[str, int],
+    declared: set[str],
     has_env_example: bool,
     yaml_refs: list[tuple[str, str, int, str]],
     py_refs: list[tuple[str, str, int, str]],
     dotenv_place: tuple[str, int] | None,
-    sources: dict[str, str],
+    *,
+    has_env_file: bool = False,
 ) -> list[_Hit]:
     """Compare environment variables referenced in code/configs against `.env.example`."""
     hits: list[_Hit] = []
@@ -1035,122 +937,16 @@ def _env_drift_hits(
             hits.append(_Hit("env_drift", path, line, ".env.example is missing"))
         elif dotenv_place is not None:
             hits.append(_Hit("env_drift", dotenv_place[0], dotenv_place[1], ".env.example is missing"))
+        elif has_env_file:
+            hits.append(_Hit("env_drift", ".env", 1, ".env.example is missing"))
         return hits
 
-    referenced: set[str] = set()
     for name, path, line, _ in yaml_refs:
-        referenced.add(name)
         if name not in declared:
             hits.append(_Hit("env_drift", path, line, f"{name} missing from .env.example"))
     for name, path, line, _ in py_refs:
-        referenced.add(name)
         if name not in declared and name not in _SYSTEM_ENV_VARS and not name.startswith(_SYSTEM_ENV_PREFIXES):
             hits.append(_Hit("env_drift", path, line, f"{name} missing from .env.example"))
-    non_env_corpus = "\n".join(text for path, text in sources.items() if path not in {".env", ".env.example"})
-    for name, line in declared.items():
-        if name not in referenced and not re.search(rf"\b{re.escape(name)}\b", non_env_corpus):
-            hits.append(_Hit("env_drift", ".env.example", line, f"{name} is unused in production code/configs"))
-    return hits
-
-
-def _visibility_and_inline_hits(
-    trees: dict[str, ast.Module],
-    sources: dict[str, str],
-    target_names: set[str],
-    pyproject_text: str,
-) -> list[_Hit]:
-    """Flag library public symbols never referenced in another file, and short single-call module helpers."""
-    ref_files: dict[str, set[str]] = defaultdict(set)
-    for path, tree in trees.items():
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-                ref_files[node.id].add(path)
-            elif isinstance(node, ast.Attribute):
-                ref_files[node.attr].add(path)
-            elif isinstance(node, ast.ImportFrom):
-                for alias in node.names:
-                    ref_files[alias.name].add(path)
-    for name in target_names:
-        ref_files[name].add("<yaml>")
-    for match in re.finditer(r":([A-Za-z_][A-Za-z0-9_]*)", pyproject_text):
-        ref_files[match[1]].add("<pyproject>")
-
-    hits: list[_Hit] = []
-    for path, tree in trees.items():
-        lines = sources[path].splitlines()
-        library = not (path.startswith("scripts/") or _has_main_guard(tree))
-        is_package_entry = PurePosixPath(path).name in {"__init__.py", "__main__.py"}
-        exported: set[str] = set()
-        for stmt in tree.body:
-            if (
-                isinstance(stmt, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "__all__" for t in stmt.targets)
-                and isinstance(stmt.value, (ast.List, ast.Tuple, ast.Set))
-            ):
-                exported.update(
-                    elt.value
-                    for elt in stmt.value.elts
-                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
-                )
-
-        if library and not is_package_entry:
-            for node in tree.body:
-                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    continue
-                if node.name.startswith("_") or node.name == "main" or node.name in exported or _is_overload(node):
-                    continue
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_cli_callback(node):
-                    continue
-                if any(
-                    _dotted(dec.func if isinstance(dec, ast.Call) else dec).rpartition(".")[2]
-                    not in _NON_REGISTRATION_DECORATORS
-                    for dec in node.decorator_list
-                ):
-                    continue
-                if not (ref_files[node.name] - {path}):
-                    hits.append(_Hit("unshared_public", path, node.lineno, lines[node.lineno - 1].strip()))
-
-        for node in tree.body:
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            if not node.name.startswith("_") or node.name.startswith("__") or node.decorator_list:
-                continue
-            if ref_files[node.name] - {path}:
-                continue
-            body = node.body[1:] if ast.get_docstring(node) is not None else node.body
-            if not body:
-                continue
-            start_line = body[0].lineno
-            end_line = body[-1].end_lineno or body[-1].lineno
-            code_lines = sum(
-                1 for text in lines[start_line - 1 : end_line] if text.strip() and not text.lstrip().startswith("#")
-            )
-            if code_lines > _MAX_INLINE_HELPER_LINES:
-                continue
-            if any(isinstance(child, (ast.Yield, ast.YieldFrom)) for child in ast.walk(node)):
-                continue
-            if any(
-                isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id == node.name
-                for stmt in body
-                for child in ast.walk(stmt)
-            ):
-                continue
-            total_refs = 0
-            call_refs = 0
-            for other in tree.body:
-                if other is node:
-                    continue
-                for child in ast.walk(other):
-                    if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id == node.name:
-                        total_refs += 1
-                    elif (
-                        isinstance(child, ast.Call)
-                        and isinstance(child.func, ast.Name)
-                        and child.func.id == node.name
-                    ):
-                        call_refs += 1
-            if total_refs == 1 and call_refs == 1:
-                hits.append(_Hit("single_use_helpers", path, node.lineno, lines[node.lineno - 1].strip()))
     return hits
 
 
@@ -1187,7 +983,7 @@ def _scan_records(repo: Path) -> list[_Hit]:
                 if child.is_symlink() or not child.is_dir():
                     continue
                 rel = child.relative_to(repo).as_posix()
-                if _TIMESTAMP_DIR.search(child.name) or _SESSION_DIR.match(child.name):
+                if _TIMESTAMP_DIR.match(child.name) or _SESSION_DIR.match(child.name):
                     hits.append(
                         _Hit(
                             "Name outputs by what they contain",
@@ -1199,7 +995,6 @@ def _scan_records(repo: Path) -> list[_Hit]:
                 else:
                     pending.append(child)
 
-    weekly_files: list[str] = []
     work_memory_dir = repo / "docs" / "work-memory"
     if work_memory_dir.is_dir():
         for md_path in sorted(work_memory_dir.iterdir()):
@@ -1207,7 +1002,7 @@ def _scan_records(repo: Path) -> list[_Hit]:
                 continue
             rel = md_path.relative_to(repo).as_posix()
             if md_path.name.lower() == "readme.md":
-                hits.append(_Hit("Keep docs/research-status.md current", rel, 1, "Work-memory README is not allowed"))
+                hits.append(_Hit("Keep one work-memory file per week", rel, 1, "Work-memory README is not allowed"))
                 continue
             if not md_path.name.endswith(".md"):
                 continue
@@ -1221,7 +1016,6 @@ def _scan_records(repo: Path) -> list[_Hit]:
                 except ValueError:
                     hits.append(_Hit(rule, rel, 1, f"Invalid calendar date in filename: {md_path.name}"))
                 else:
-                    weekly_files.append(md_path.name)
                     if file_date.weekday() != 0:
                         weekday = file_date.strftime("%A")
                         hits.append(_Hit(rule, rel, 1, f"Weekly filename {match[1]} is {weekday}, not Monday"))
@@ -1249,31 +1043,28 @@ def _scan_records(repo: Path) -> list[_Hit]:
                     if prev_date is not None and entry_date < prev_date:
                         hits.append(_Hit(rule, rel, line_no, f"Entry {date_text} is older than previous {prev_date}"))
                     prev_date = entry_date
-                found_fields: dict[str, str] = {}
+                status_value: str | None = None
                 for body_line in body_lines:
-                    stripped = body_line.strip()
-                    for field_name, pattern in _TEMPLATE_FIELDS:
-                        if field_name not in found_fields and (field_match := pattern.match(stripped)):
-                            found_fields[field_name] = field_match[1] if field_match.lastindex else ""
-                missing = [field_name for field_name, _ in _TEMPLATE_FIELDS if field_name not in found_fields]
-                if missing:
-                    hits.append(_Hit(rule, rel, line_no, f"Missing template field(s): {', '.join(missing)}"))
-                if "Status" in found_fields:
-                    status_text = found_fields["Status"].lstrip(":： `*_\t")
+                    if status_match := _STATUS_FIELD.match(body_line.strip()):
+                        status_value = status_match[1]
+                        break
+                if status_value is None:
+                    hits.append(_Hit(rule, rel, line_no, "Missing Status field"))
+                else:
+                    status_text = status_value.lstrip(":： `*_\t")
                     label = re.match(r"([A-Za-z]+)", status_text)
                     if not label or label[1].lower() not in _STATUS_LABELS:
-                        msg = f"Invalid or missing Status label: {found_fields['Status'][:40]}"
+                        msg = f"Invalid or missing Status label: {status_value[:40]}"
                         hits.append(_Hit(rule, rel, line_no, msg))
 
-    status_path = repo / "docs" / "research-status.md"
+    status_path = repo / "docs" / "status.md"
     if status_path.is_file():
-        rule = "Keep docs/research-status.md current"
+        rule = "Keep docs/status.md current"
         rel = status_path.relative_to(repo).as_posix()
         lines = status_path.read_text(encoding="utf-8", errors="replace").splitlines()
         check_links(status_path, rel, lines, rule)
         in_fence = False
-        h2_lines: list[int] = []
-        listed_weekly: list[tuple[str, int]] = []
+        sections: list[tuple[int, str, list[tuple[str, int]]]] = []
         for number, line in enumerate(lines, 1):
             if line.lstrip().startswith("```"):
                 in_fence = not in_fence
@@ -1281,27 +1072,20 @@ def _scan_records(repo: Path) -> list[_Hit]:
             if in_fence:
                 continue
             if line.startswith("## "):
-                h2_lines.append(number)
-            for ref in _WORK_MEMORY_REF.finditer(line):
-                listed_weekly.append((ref[1], number))
-        if len(h2_lines) != 2:
-            line_no = h2_lines[0] if h2_lines else 1
-            hits.append(_Hit(rule, rel, line_no, f"Expected 2 `##` sections, found {len(h2_lines)}"))
+                sections.append((number, line[3:].strip(), []))
+            elif sections:
+                for ref in _WORK_MEMORY_REF.finditer(line):
+                    sections[-1][2].append((ref[1], number))
+        index_section = next((section for section in sections if _WEEKLY_INDEX_HEADING.search(section[1])), None)
+        if index_section is None and len(sections) >= 2:
+            index_section = next((section for section in reversed(sections) if section[2]), sections[1])
+        listed_weekly = index_section[2] if index_section is not None else []
         seen: set[str] = set()
-        ordered: list[tuple[str, int]] = []
         for name, line_no in listed_weekly:
             if name in seen:
                 hits.append(_Hit(rule, rel, line_no, f"Weekly file listed more than once: {name}"))
             else:
                 seen.add(name)
-                ordered.append((name, line_no))
-        for index in range(1, len(ordered)):
-            if ordered[index][0] < ordered[index - 1][0]:
-                msg = f"Weekly index not oldest-first: {ordered[index][0]} after {ordered[index - 1][0]}"
-                hits.append(_Hit(rule, rel, ordered[index][1], msg))
-        for name in weekly_files:
-            if name not in seen:
-                hits.append(_Hit(rule, rel, 1, f"Weekly file missing from index: docs/work-memory/{name}"))
     return hits
 
 
@@ -1333,14 +1117,6 @@ def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) ->
     return any(_dotted(decorator).endswith(("overload", ".setter", ".deleter")) for decorator in node.decorator_list)
 
 
-def _is_cli_callback(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Whether Click turns the function's docstring into help text, which has no `Args:` section."""
-    return any(
-        _dotted(decorator.func if isinstance(decorator, ast.Call) else decorator).rpartition(".")[2] in _CLI_DECORATORS
-        for decorator in node.decorator_list
-    )
-
-
 def _parameters(node: ast.FunctionDef | ast.AsyncFunctionDef, *, is_method: bool) -> list[ast.arg]:
     """List the parameters a caller passes, leaving out `self` or `cls`."""
     arguments = node.args
@@ -1357,13 +1133,13 @@ def _parameters(node: ast.FunctionDef | ast.AsyncFunctionDef, *, is_method: bool
 
 
 def _render_board(base: Counter[str] | None, now: Counter[str], *, base_ref: str | None, line_length: int) -> str:
-    rows = [("lines", "Production lines", ""), ("largest", "Largest module", ""), ("raises", "raise statements", "")]
+    rows = [("lines", "Production lines", ""), ("largest", "Largest module", "")]
     rows += [(key, _label(key, line_length), rule) for key, (_, rule) in _SIGNALS.items()]
     if base is None:
-        output = [f"  kmc gain   working tree · {now['files']} production files", ""]
+        output = [f"  kmc scan   working tree · {now['files']} production files", ""]
         output += [f"  {label:<34}{now[key]:>8,}   {rule}" for key, label, rule in rows]
     else:
-        output = [f"  kmc gain   {base_ref} → working tree · {base['files']} → {now['files']} production files", ""]
+        output = [f"  kmc scan   {base_ref} → working tree · {base['files']} → {now['files']} production files", ""]
         output.append(f"  {'':<34}{'base':>8}{'now':>8}")
         output += [
             f"  {label:<34}{base[key]:>8,}{now[key]:>8,}   {_change(base[key], now[key]):<30}{rule}"

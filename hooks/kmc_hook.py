@@ -49,12 +49,13 @@ def main() -> None:
 
 
 def _session_start(payload: dict, project: Path, state: Path) -> str | None:
-    if payload.get("source") in ("compact", "resume") and state.is_file():
-        level, origin = state.read_text().strip(), "kept from earlier in this session"
+    saved_level = _read_level(state)
+    if payload.get("source") in ("compact", "resume") and saved_level is not None:
+        level, origin = saved_level, "kept from earlier in this session"
     else:
         level, origin = _default_level(project)
     state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(level)
+    state.write_text(level, encoding="utf-8")
     now = time.time()
     for old in state.parent.iterdir():
         if now - old.stat().st_mtime > _STATE_TTL_SECONDS:
@@ -70,14 +71,14 @@ def _user_prompt(payload: dict, project: Path, state: Path) -> str | None:
         requested, loads_skill = command[1].lower(), False
     else:
         return None
-    current = state.read_text().strip() if state.is_file() else "off"
+    current = _read_level(state) or "off"
     if requested not in _LEVELS:
         if current != "off":
             return f"kmc-rules is active at level {current} for this session."
         default, _ = _default_level(project)
         requested = "lite" if default == "off" else default
     state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(requested)
+    state.write_text(requested, encoding="utf-8")
     if requested == "off":
         return "kmc-rules is now off for this session: stop applying its rules until the user turns them back on."
     if current == "off" and not loads_skill:
@@ -86,7 +87,7 @@ def _user_prompt(payload: dict, project: Path, state: Path) -> str | None:
 
 
 def _subagent_start(payload: dict, project: Path, state: Path) -> str | None:
-    level = state.read_text().strip() if state.is_file() else "off"
+    level = _read_level(state) or "off"
     if level == "off":
         return None
     return (
@@ -106,7 +107,7 @@ def _default_level(project: Path) -> tuple[str, str]:
         path = project / name
         if path.is_file() and (setting := _REPO_LEVEL.search(path.read_text(encoding="utf-8", errors="replace"))):
             return setting[1].lower(), f"set by {name}"
-    patterns = ("*.py", "src/*.py", "src/*/*.py", "scripts/*.py")
+    patterns = ("*.py", "*/__init__.py", "src/*.py", "src/*/*.py", "scripts/*.py")
     if any((project / marker).is_file() for marker in _PYTHON_MARKERS) or any(
         next(project.glob(pattern), None) is not None for pattern in patterns
     ):
@@ -137,6 +138,14 @@ def _rules_context(level: str, origin: str) -> str:
         f"{index}\n\n"
         f'The user switches the level with `/kmc-rules:kmc-rules lite|full|off` or by saying "kmc-rules off".'
     )
+
+
+def _read_level(state: Path) -> str | None:
+    """Read the saved session level, tolerating legacy state files with trailing tokens."""
+    if not state.is_file():
+        return None
+    parts = state.read_text(encoding="utf-8", errors="replace").split()
+    return parts[0] if parts and parts[0] in _LEVELS else None
 
 
 def _state_dir() -> Path:

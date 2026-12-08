@@ -1,63 +1,56 @@
 ---
 name: kmc-refactor
 description: >-
-  Refactor existing research code to kmc-rules at the session's level: record a baseline run,
-  apply the coding rules across the scope, remove redundancy, merge copied logic, group each
-  directory by role, and at full move the code onto the standard stack and layout, checking
-  that baseline outputs don't change. Use for /kmc-refactor, or when asked to align a
-  repository or package with kmc-rules.
+  Refactor existing Python code to follow kmc-rules without changing behavior: establish a
+  baseline, deduplicate, organize by role, and at full adopt the standard dependencies and
+  layout where applicable. Use for /kmc-refactor, or when asked to align a repository or
+  package with kmc-rules.
 argument-hint: "[lite|full] [path]"
 license: MIT
 ---
 
 # kmc-refactor
 
-Bring existing code in line with kmc-rules without changing what it computes. Follow every rule in [`../kmc-rules/SKILL.md`](../kmc-rules/SKILL.md), treating all code in scope as touched.
+Bring existing code in line with `kmc-rules` without changing what it computes. Follow [`../kmc-rules/SKILL.md`](../kmc-rules/SKILL.md), treating all code in scope as touched.
 
 ## 1. Scope and level
 
-- Scope: the user-named path or package; default the whole repository. Level follows `kmc-rules` precedence (argument > session level > **lite**).
-- Leave lint-excluded, third-party, and repo-frozen code untouched (at `full`, move third-party code into `third_party/` unchanged). Package modules that runs hash into their records are live code: refactor them.
-- If the worktree has uncommitted changes, ask before starting so the refactor has a clean base to review and measure against.
+- **Scope:** user-named path or package (default: whole repository).
+- **Level:** `[lite|full]` argument > active `kmc-rules` level (default **lite** if `off` or unset).
+- Leave lint-excluded, third-party, and repo-marked frozen files untouched (at `full`, move third-party code into `third_party/` unchanged).
+- If there are uncommitted changes within the refactor scope, ask before starting so the refactor has a clean base to diff and measure against (preserve unrelated uncommitted changes outside scope).
 
-## 2. Map the run
+## 2. Map the scope
 
-Trace each entry point end to end (config, setup, stages, evaluation, outputs, cleanup) to map module roles, cross-module contracts, and duplicated logic. Run the scanner from the repository root (replacing `<skill-dir>` with this skill's directory) and add confirmed signals to the plan:
+Trace each entry point or public workflow in scope end to end to map module/class roles, cross-module contracts, boundary schemas, and duplicated logic. Optionally run `python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --locations` (replacing `<skill-dir>` with this skill's directory) upfront to surface mechanical signals in scope.
+
+## 3. Establish a baseline
+
+Before editing, capture a behavior baseline using the test suite and lightweight CLI/API smoke checks—or, for runnable batch entry points, a tiny fixed-seed run saved to a temporary directory (cleaned up afterward). Re-verify against the baseline after major steps, and note any intended behavior changes for the report.
+
+## 4. Plan and execute
+
+If structural changes are needed, present the plan (roles, `old → new` moves, merges, removed contracts, added dependencies) and wait for user approval unless asked to proceed directly.
+
+Execute incrementally, keeping tests passing and baseline behavior intact:
+
+1. Consolidate duplicated logic and trim dead internal code (tighten unnecessary one-to-many generalizations when only one real case exists; when unifying diverging copies, note the intended behavior change and add a regression test).
+2. Reorganize modules and classes by role.
+3. At `full`, adopt the standard dependencies and layout where applicable (keeping `src/<pkg>/` when already used).
+4. Apply the remaining `kmc-rules` sections across scope.
+
+## 5. Verify
+
+Run the linter, tests, and baseline comparison, and search for orphans using former symbol names and concepts after renames or removals. Separate code failures from unavailable hardware, datasets, services, or dependencies. Run the scanner from the repository root as a final sanity check—treat signals as review prompts, not counters to zero out:
 
 ```sh
 python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --locations
+python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --records   # when docs/work-memory/, docs/status.md, or outputs/ are in scope
 ```
 
-## 3. Record the baseline
+## 6. Report
 
-Before changing code, run each entry point in scope twice on a tiny deterministic input (fixed seed, few samples, CPU where supported) and save outputs (metrics, output files or hashes, printed results) under `outputs/refactor/baseline-<commit>/`. Exclude outputs that differ between the two runs as nondeterministic.
-
-After each step, rerun and compare against the baseline. Treat any difference as a bug unless intended; list intended changes for the report and work memory. Where an entry point requires GPUs, data, or external services and can't run locally, rely on its tests.
-
-## 4. Refactoring rules
-
-**Remove redundancy.** Delete dead code, constant fields/options, test-only production helpers, and compatibility paths (with their tests and docs); when a one-to-many relation becomes single, switch to the element type and remove loops and counters. Confine cleanup to production code; touch tests and analysis scripts only where a contract they depend on changed.
-
-**Merge copied logic.** Consolidate duplicated logic—including repeated blocks inside larger functions—into the module owning its role and import it everywhere. When copies already differ, list the behavior change as intended and add a regression test so the paths stay unified.
-
-**Divide code by role.** Apply `kmc-rules`' *Group directories by role* across scope: give each mapped role its own subpackage or module in `src/` (holding only that role's classes), move entry points into `scripts/` and workflow shell scripts into `examples/`, split mixed-role files, and update every import without leaving re-export shims.
-
-## 5. Work in steps
-
-1. Remove redundancy and merge copied logic.
-2. Divide code by role.
-3. At `full`, adopt all named dependencies and directories.
-4. Apply `kmc-rules` across scope, judging each scanner signal against its rule instead of rewriting the pattern away.
-
-Before moving files, present the module plan (roles, `old → new` moves, merges, removed contracts, added dependencies) and wait for user approval unless asked to proceed without one.
-
-## 6. Verify
-
-Run the linter and tests, compare every baseline run, rerun `kmc_scan.py --locations` and check remaining signals, and search the repository for stale module or symbol names.
-
-## 7. Report
-
-- Changes grouped by rule, with key `old → new` moves.
-- Baseline comparison: matching entry points, intended changes, and entry points skipped with reasons.
-- What was left untouched and why: lint-excluded, third-party, or repo-frozen code, conflicts with repository agent instructions (and which side was followed), and items needing user decision.
-- Verification run, plus the work-memory entry and baseline directory recording it.
+- Summary of changes and key `old → new` moves.
+- Baseline comparison: matching runs/tests, intended changes, and skipped checks with reasons.
+- Skipped or deferred items, conflicts with repository instructions, and open decisions.
+- Verification run, plus any updated records (`docs/work-memory/` and `docs/status.md` when part of cross-session work).

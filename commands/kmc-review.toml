@@ -1,2 +1,0 @@
-description = "Review a diff against kmc-rules: changed lines only, findings with the rule and the fix"
-prompt = "Use the kmc-review skill and follow it. Target: {{args}}"

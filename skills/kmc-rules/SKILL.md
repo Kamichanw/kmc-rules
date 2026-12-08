@@ -1,10 +1,11 @@
 ---
 name: kmc-rules
 description: >-
-  Kamichanw's rules for Python research codebases: Hydra configuration behind Click entry
-  points, Pydantic validation, interface changes, code layout, docstrings and pytest tests,
-  experiment outputs under outputs/, and dated records in docs/work-memory/. Use when
-  implementing or changing research code, or running experiments and recording results.
+  Kamichanw's rules for Python codebases: configuration and boundary validation,
+  thin entry points, fail-fast error handling, clean contracts and module layout,
+  docstrings, testing, and run/project records. Use when writing or modifying
+  Python code, running experiments or updating records, or switching kmc-rules
+  levels.
 argument-hint: "[lite|full|off]"
 license: MIT
 metadata:
@@ -12,97 +13,84 @@ metadata:
   version: "0.1.0"
 ---
 
-# Kamichanw's Research Codebase Rules
+# Kamichanw's Python Codebase Rules
 
-Apply these rules only to code and records the task touches; moved or renamed code gets only mechanical fixes (stale references, docstrings, and messages), and unrelated reorganization belongs to `kmc-refactor`. If repository instructions (`AGENTS.md` or `CLAUDE.md`) conflict with these rules, follow the repository and note the conflict in your report.
+Apply these rules only to code and records your task changes, preserving unrelated uncommitted changes (moves/renames don't trigger rewrites; broader cleanup belongs to `kmc-refactor`). If `AGENTS.md` or `CLAUDE.md` conflicts with these rules, follow the repository and note the conflict.
 
-When running experiments, changing run-directory code, writing to `outputs/` or `docs/`, or making breaking output, schema, environment-variable, override, asset, or `third_party/` changes, also follow [records.md](records.md).
+Also follow [records.md](records.md) for cross-session long-running work or when touching `docs/` or `outputs/`.
 
 ## Levels
 
-Precedence: user-named level (`/kmc-rules:kmc-rules full` or `"kmc-rules full"`) > hook-announced level > a `kmc-rules level: <level>` line in `AGENTS.md` or `CLAUDE.md` > **lite**. The level holds for the session, commands included, until changed.
+Precedence: user-named level (`/kmc-rules:kmc-rules full` or `"kmc-rules full"`) > hook-announced level > `kmc-rules level: <level>` in `AGENTS.md` or `CLAUDE.md` > **lite**. The level holds for the session until changed.
 
 | Level | What applies |
 |---|---|
 | **off** | None of these rules. |
-| **lite** (default) | Every rule on the repository's current stack: named dependencies or directories apply once present (otherwise apply the rule to their existing equivalents); add them only where a rule says to at lite. |
-| **full** | Every rule as written; use and add any named dependency or directory. |
+| **lite** (default) | Every rule on the repository's current stack: named dependencies or directories apply once present (otherwise apply the rule to existing equivalents); add them only where a rule says to at lite. |
+| **full** | Every rule as written; use and add its named dependencies and directories where applicable. |
 
-If the repository already uses another name for a role directory (such as `config/` for `configs/`), use it.
+Keep an existing role-directory name (such as `config/` for `configs/`).
 
 ## Configuration and entry points
 
-**Experiment settings live in `configs/`.** Any value an experimenter could change between runs—budgets, sample counts, thresholds, file names—is configuration, even if held fixed in the current study. Give it one default in checked-in configs, never repeated across config files or in Python fields, parameters, or literals. Read values owned by an input artifact or checkpoint from it—don't mirror them in config. Remove single-value config fields (such as a one-value `Literal` or a tuple of them). Code serving developers or non-experiment utilities (never experiment settings) may use ordinary defaults.
+**Keep configuration in one place.** For complex or multi-variant experiments, use Hydra and keep tunable parameters in `configs/` as the single source of truth—no duplicated Python defaults or repeated YAML settings, and read artifact-owned metadata from the artifact. Otherwise, typed models and parameters may keep ordinary defaults.
 
-**Read required values directly.** Missing required values—from configuration or internal data—must fail where read: no `.get()`, `getattr(..., default)`, `or`, `None`-fallback, or `Optional` types.
+**Read required values directly.** Missing required config or internal values must fail where read: access directly (`cfg.lr`, `row["id"]`) without `.get()`, `getattr(..., default)`, `or` fallbacks, or `Optional`. Concise defaults are fine for optional external state, cache init, or partial-setup `getattr(self, ...)` cleanup.
 
-**Each layer does one job.** Entry points live in `scripts/` using Click for commands and non-config options; implementation lives in `src/`; Hydra composes configuration. Each config value enters only through Hydra overrides. Instantiate config-selected classes (including Pydantic configs) with `hydra.utils.instantiate` via `_target_`.
+**Each layer does one job.** Keep reusable logic in `<pkg>/` (or `src/<pkg>/`) and entry points thin. Expose packaged CLIs via `[project.scripts]` and standalone scripts in `scripts/`; use Click for CLIs and Hydra (`hydra.utils.instantiate` / `_target_`) for complex configured experiments.
 
-**Keep process-wide state at the entry point.** Only entry points modify environment variables, `sys.path`, multiprocessing start methods, signal handlers, or framework globals (thread counts, determinism flags). Each command and child-process target calls one setup function right after loading config—preserving caller-set values, or raising if one conflicts with a required setting—then imports backend modules; library code never calls setup. Pass configuration to library code and child processes explicitly as parameters (no globals, contextvars, or config accessors), and import package code with normal imports (no `runpy`, `exec`, `sys.path`, or path loading, except one loader for repo-frozen code: hash-checked source copies a run loads from a recorded location; a run uses either the frozen or the live copy of a module, never both).
+**Keep process-wide state at the entry point.** Only entry points modify env vars, `sys.path`, multiprocessing start methods, signal handlers, or framework globals (threads, determinism). Run one startup setup step after loading config and before importing backends that read those globals, and pass config explicitly.
 
-**Keep environment variables in `.env`.** Credentials, service endpoints, and machine-specific paths live in a git-ignored `.env` loaded by entry points via `load_dotenv`, beside a checked-in `.env.example` documenting each variable and its consumer. Config reads them with `${oc.env:NAME}` without defaults. Run options (output directories, deadlines) are configuration, not environment variables. Don't branch on hostnames, user IDs, or GPU model names. At lite, applies once the code reads environment variables; add `python-dotenv` if missing.
+**Keep environment variables in `.env`.** Load secrets, endpoints, and machine paths only at entry points via `load_dotenv` from a git-ignored `.env` beside a documented `.env.example`. Read required env vars without defaults (`${oc.env:NAME}` in Hydra); keep run options in config. At lite, applies when using `.env` or custom env vars; add `python-dotenv` only where needed.
 
-**Validate once at the boundary, then trust the values.** Validate configuration on entry and external data on read (API responses, files, including stage-to-stage and hash-checked artifacts) with Pydantic. Stage-to-stage files get one shared model defined beside the writer and used by every reader. Encode ranges and closed sets with `Field` constraints, `Literal`, or validators (keeping single-value `Literal`s on read schemas as checks). Past the boundary, trust validated values without re-checking or redundant casting (convert only when an API requires another type).
-
-**Choose the simplest data shape.** Don't wrap primitives in one-off models or named `Annotated` aliases; use a `*_kwargs` dict for arguments passed straight to one third-party constructor until it needs validation or gains consumers.
+**Validate once at the boundary, then trust the values.** Validate config on entry and external or inter-stage data on read (with Pydantic when on the stack), sharing one schema across writers and readers; pass validated objects internally and serialize at output boundaries. Prefer plain dataclasses for trusted internal state, raw collections or `kwargs` dicts for unstructured pass-through, and never wrap single primitives in models.
 
 ## Interfaces
 
-**Keep one live version of each contract.** When replacing an interface, update every caller (including dynamic lookups) and delete the old signature, CLI form, alias, schema reader, migration, or shim; reproduce historical results from their git commit, not legacy readers. Search code, configs, messages, docstrings, tests, docs, `.env.example`, and `examples/` for stale names, access patterns, flags, environment variables, and file names. Delete code left with no production caller.
+**Keep one live version of each contract.** Do not add compatibility layers for legacy code or artifacts: update all callers and references and delete dead code, old signatures, aliases, legacy readers, and shims—reproduce history from git. If new code must consume an old artifact, rewrite or convert the artifact manually to the current schema instead of keeping legacy support in production code. Keep deprecation or migration paths only for published APIs with external callers.
 
-**Name things for what they do.** Use precise domain or upstream terms (no catch-alls like `process`/`handle` or project-specific abbreviations), with one name per concept and one meaning per name across the repository. Keep hardware, host, and date names out of identifiers, module names, output files, and schema IDs. Name raw `DictConfig` `cfg` and validated configuration `config` (or `*_config` when several are in scope), and use those names for nothing else. Give peer components with the same role matching lifecycles, method names, signatures, return shapes, outputs, and error behavior.
+**Name things for what they do.** Name symbols, modules, and schemas for their role rather than machine, run, or date labels. In Hydra code, name raw `DictConfig` `cfg` and validated config `config` (or `*_config`). Give peer components matching lifecycles, signatures, and error behavior without forcing unlike concepts into one abstraction.
 
-**Order parameters by role:** primary inputs, then required dependencies, then keyword-only (`*`) execution options such as seeds, flags, and limits (even when required). Never alter upstream or framework callback signatures.
-
-**Return one result.** Split functions returning unrelated values; use a class or dict for a multi-part result, keeping tuples for closely related values or upstream contracts.
+**Order parameters by role:** on non-trivial entry points and APIs, order primary inputs, required dependencies, then keyword-only (`*`) options—without altering upstream or framework callback signatures.
 
 ## Code organization
 
-**Put new code where its role lives:** in the module that owns that role, or a new module for a new role, not in whichever file the task opened.
+**Put new code where its role lives:** in the owning module or a new module for a new role—not whichever file the task opened.
 
-**Reuse before adding.** Search the package for existing helpers and reuse the repository's setup/teardown mechanisms (context managers, framework hooks) before adding parallel ones. When sharing a module across workflows, rename it for the shared role and keep consumer-specific branches out. Store each fact once: derive values from their owner instead of mirroring them. Extract an abstraction only once a second real use shows the shared contract.
+**Reuse before adding.** Store each fact once (derive rather than mirror), prefer native dependency facilities, and reuse existing helpers or setup/teardown mechanisms. Extract a shared abstraction once a second real use clarifies the contract, and split multi-role modules or classes into focused collaborators.
 
-**Inline single-use code.** Inline trivial single-use locals unless needed for readability, line length, avoiding recomputation, or pinning mutable state. Inline single-call private helpers (unless listed below); nest multi-call, recursive, or closure helpers inside their sole caller. Keep a single-caller helper at module scope only when it is a callback, framework hook, decorator, context manager, or substantial algorithm.
+**Avoid gratuitous indirection.** Inline trivial single-use wrappers, forwarding functions, and pointless locals that add hops without clarifying intent. Keep class-specific helpers on the class (`@property` for cheap state-derived accessors).
 
-**Keep class-specific helpers on the class.** Put a class-specific helper needing no instance state on the class as a `@staticmethod` or `@classmethod` called through `self`.
+**Mark visibility by production use.** Prefix internal helpers, class members, and internal subclass-only hooks with `_`, even when tests access them (excluding dataclass/Pydantic fields). Leave public APIs and library extension hooks unprefixed, and fully type-annotate public functions and methods.
 
-**Mark visibility by production use.** Prefix class internals, subclass-only extension points, and module-level names not imported by another module with `_`, even when tests use them (dataclass and Pydantic fields stay unprefixed). Annotate every parameter and the return type of public functions.
-
-**Lay out code in reading order.** Order top-down: public entry and callers before callees, paired operations together, and shared helpers last. In classes: fields, construction, properties, then lifecycle workflows through cleanup.
-
-**Import at module scope**, except for backend selection, an unavoidable cycle, measured startup cost, or entry-point imports that must run after process setup; comment the reason on every local import. Put annotation-only imports under `TYPE_CHECKING`, except types evaluated at runtime (such as Pydantic fields).
+**Import at module scope.** Use local imports only for a concrete reason (optional/heavy backends, circular imports, or entry-point imports after startup setup), and never put runtime-evaluated annotations (e.g., Pydantic fields or DI endpoints) under `TYPE_CHECKING`.
 
 ## Repository layout
 
-**Group directories by role.** Split `src/`, `scripts/`, `configs/`, `tests/`, `assets/`, and `examples/` by role or workflow once files serve distinct purposes, and split a group further only when each part is substantial (`configs/` and `tests/` by their own categories, not mirroring `src/`); don't name groups after one experiment, dataset, or machine. Create the optional directories below only when needed (at lite and full):
+**Group directories by role.** Split `<pkg>/`, `tests/`, and optional role directories once files serve distinct purposes (`configs/` groups by config domain); create optional directories only when needed:
 
 | Directory | Holds | Rules |
 |---|---|---|
-| `third_party/<source>/` | External code: git submodules or vendored copies | Pin submodule commits; record upstream URL, version, and local changes for vendored copies (in-place edits allowed); exclude from linter; install and import by package name. |
-| `assets/` | Checked-in read-only project inputs (prompt templates, label maps, static files; docs may use `docs/assets/` for their own static files) | Reference code-loaded assets in config by repo-relative path. |
-| `examples/` | Runnable end-to-end launch recipes and shell scripts calling `scripts/` with Hydra overrides | Don't duplicate config defaults; never imported by `src/`, `scripts/`, or `tests/`. |
+| `third_party/<source>/` | Git submodules or vendored external code | Record upstream URL, version, and local changes for vendored copies; exclude from linter; install and import by package name when packaged. |
+| `assets/` | Checked-in read-only inputs (`docs/assets/` for docs) | Reference code-loaded assets in config by repo-relative path. |
+| `examples/` | Runnable launch recipes and usage scripts | Never imported by `<pkg>/`, `scripts/`, or `tests/`. |
 
 ## Style
 
-- Format and lint with Ruff using the repository's config or a 120-character line length. At lite, keep an existing formatter/linter (e.g., Black or Flake8) and add Ruff only if none exists.
-- Number major stages of long workflow functions (e.g., `# 1. Load the task population`).
+- Format and lint with Ruff using the repo's config or a 120-character line length. At lite, keep an existing formatter/linter and add Ruff only if none exists.
 
 ## Docstrings and tests
 
-**Document the contract, not the implementation.** Give public classes/functions and complex private ones a Google-style docstring: short summary, caller usage, `Args:` (constructor parameters on the class; dict parameters list the keys read or become a model), `Returns:`, and `Raises:` for exceptions callers handle. Omit implementation steps, experiment measurements, and descriptions of other components.
+**Document the contract, not the implementation.** Give public classes, functions, methods, and complex private helpers concise Google-style docstrings: summary plus non-obvious `Args:`, `Returns:`, and `Raises:`—no step-by-step narration or transient details.
 
-**Start each entry point with its usage.** Every entry point in `scripts/` opens with a module docstring (or header comment in shell scripts) stating what it does and a `Usage:` block with at least one complete typical command. Other module docstrings state only the file's purpose.
+**Start each entry point with its usage.** Every CLI or script entry point (`scripts/` or `[project.scripts]`) opens with a module docstring (or shell header comment) stating what it does and a `Usage:` block with a complete typical command.
 
-**Test the contract, not the experiment settings.** Tests live in `tests/` and run with pytest. Keep them small, fast, and hermetic: tiny fixtures, `tmp_path`, `monkeypatch` for process state, and no reads of real `.env` (even indirectly via `load_dotenv`) or machine state. Call production code directly—never reimplement production logic in tests or add production helpers just for tests. Pass needed config values explicitly and assert behavior, not checked-in experiment defaults. At lite, applies when writing or having tests; add `pytest` and `tests/` if missing.
+**Test the contract, not the experiment settings.** Keep `tests/` fast and hermetic (no real `.env` or machine state). Test production code directly—no reimplemented logic, test-only production branches, or mocks decoupled from real public state. Assert behavior, not checked-in defaults, and smoke-test new entry points. At lite, keep an existing runner; otherwise use `pytest` and add `tests/` when writing tests.
 
-**Run what you changed.** Before calling a change done, run each changed entry point and stage past its first real step on a tiny input; `--help` runs none of it.
+**Run what you changed.** Run each changed entry point or stage past its first real step on a tiny input (`--help` isn't execution). When live runs are blocked by unavailable hardware, datasets, or services, run the relevant tests and report blocked checks separately from code failures.
 
-## Failures and logging
+## Failures
 
-**Don't guard against your own code.** Trust values, types, and invariants your own code produces; access directly and let native exceptions propagate. Put identities of your own math in tests, not runtime checks. Check only external input and cross-boundary drift (e.g., file, queue, or process mismatches that would silently produce wrong results). Triage each `assert` or guard individually: keep external/drift checks as explicit `raise` naming the bad value (since `python -O` strips `assert`), and delete internal ones—don't mechanically rewrite every `assert` into `if not ...: raise` or a `require()` helper.
+**Don't guard against your own code.** Trust validated types and internal invariants—let native exceptions propagate and delete redundant internal checks instead of replacing them with guards. Use explicit `raise` naming the bad value for external inputs or silent-corruption invariants (e.g., shape mismatches); reserve `assert` for type narrowing or unreachable states.
 
-**Let failures surface.** Catch exceptions only for defined recovery or mandatory cleanup. Retries of external services must be explicit and counted. Never substitute dummy values for missing or invalid measurements.
-
-**Log what informs a decision:** task performance, system behavior, and runtime—not redundant bookkeeping. Library code logs via `loguru` (or module-level `logging` when `loguru` isn't installed); scripts may print user-facing results.
-
-**Record and save only what something reads.** Write a result field or saved artifact only if code, analysis, resume, or [records.md](records.md)'s run record reads it ("kept for review" doesn't count); remove fields and artifacts whose last reader is gone.
+**Let failures surface.** Catch exceptions only for expected recovery types or mandatory cleanup; reserve `Exception`/`BaseException` for re-raising cleanup or top-level isolation boundaries. Resource allocators own cleanup and preserve active exceptions during teardown. Make external retries explicit and bounded, and never substitute dummy values for missing or invalid data.

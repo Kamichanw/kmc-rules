@@ -17,7 +17,7 @@ A pull request that makes an existing rule clearer or more accurate without chan
 - State what to do. Add a prohibition only for a specific mistake it prevents, and leave out disclaimers and hedges such as "where applicable".
 - Use one term per concept. Define a term the first time it appears if a reader could misread it.
 - Show a short example, such as a file name or a code shape, when it is easier to follow than a description.
-- Put each rule in the section for its topic, and state it once. A rule for code being written goes in `kmc-rules`, and one for runs, outputs, or research records in its `records.md`; a rule that applies only when reorganizing existing code goes in `kmc-refactor`.
+- Put each rule in the section for its topic, and state it once. A rule for code being written goes in `kmc-rules`, and one for runs, outputs, or records in its `records.md`; a rule that applies only when reorganizing existing code goes in `kmc-refactor`.
 - Mark a rule that applies only at some levels in its heading, such as `(full)`. A rule that lite should apply, or add a dependency for, even when the repository lacks what it names says so in its own text, with the condition. Don't list rules in *Levels*.
 - Start each rule in `kmc-rules/SKILL.md` with its name in bold, as in `**Reuse before adding.**`: the session hook builds its rule index from these names, and the scanner in `kmc-rules/scripts/kmc_scan.py` labels each signal with the rule it measures. When you rename a rule, update its label there.
 

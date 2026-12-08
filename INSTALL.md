@@ -1,9 +1,9 @@
 # Install kmc-rules
 
 Choose the installation method for your client. Each route installs the same
-[skills](skills/): the `kmc-rules` rules and the `kmc-review`, `kmc-refactor`, and
-`kmc-gain` commands. The Claude Code and Codex plugins also add the
-[session hooks](README.md#session-hooks), which need `python3` on your `PATH`.
+[skills](skills/): `kmc-rules` and the `kmc-refactor` command. The Claude Code
+and Codex plugins also add the [session hooks](README.md#session-hooks), which
+need `python3` on your `PATH`.
 
 ## Claude Code
 
@@ -15,7 +15,8 @@ Run these as two separate commands in Claude Code:
 ```
 
 Start a new session. In a Python project the hooks announce the kmc-rules level;
-invoke `/kmc-rules:kmc-rules` to switch it, or a command such as `/kmc-rules:kmc-review`.
+invoke `/kmc-rules:kmc-rules` to switch it, or `/kmc-rules:kmc-refactor` to
+refactor existing code.
 
 ## Codex
 
@@ -53,8 +54,7 @@ Then open a new session and select the bundled skill.
 ## Gemini CLI and Qwen Code
 
 Both routes use the same extension, with its bundled skills and the
-`/kmc-review`, `/kmc-refactor`, and `/kmc-gain` commands from
-[`commands/`](commands/):
+`/kmc-refactor` command from [`commands/`](commands/):
 
 ```sh
 # Gemini CLI
@@ -91,21 +91,21 @@ grok plugin install Kamichanw/kmc-rules --trust
 
 ## Standalone skills
 
-For a local installation, copy the [`skills/kmc-rules/`](skills/kmc-rules/),
-[`skills/kmc-review/`](skills/kmc-review/), [`skills/kmc-refactor/`](skills/kmc-refactor/),
-and [`skills/kmc-gain/`](skills/kmc-gain/) folders side by side into your client's
-skill directory, keeping their names: the commands read `../kmc-rules/SKILL.md` and
-run `../kmc-rules/scripts/kmc_scan.py`. Standalone copies don't include the session hooks.
-Examples of project-scoped destinations for `kmc-rules`:
+For a local installation, copy the [`skills/kmc-rules/`](skills/kmc-rules/) and
+[`skills/kmc-refactor/`](skills/kmc-refactor/) folders side by side into your
+client's skill directory, keeping their names: `kmc-refactor` reads
+`../kmc-rules/SKILL.md` and runs `../kmc-rules/scripts/kmc_scan.py`.
+Standalone copies don't include the session hooks. Examples of project-scoped
+destinations for `kmc-rules`:
 
-| Client | Destination in your research repository |
+| Client | Destination in your repository |
 |---|---|
 | Codex | `.agents/skills/kmc-rules/` |
 | Claude Code | `.claude/skills/kmc-rules/` |
 | OpenCode | `.opencode/skills/kmc-rules/` |
 
 Use the [Skills CLI](https://www.skills.sh/docs/cli) to install the same skills
-for a selected client and scope, selecting `kmc-rules` and the three commands
+for a selected client and scope, selecting `kmc-rules` and `kmc-refactor`
 when it asks:
 
 ```sh
@@ -118,4 +118,4 @@ Reload the client or start a new session, then ask it to use `kmc-rules`.
 
 Use the same client or skill manager that installed it. For example, to refresh
 the Codex marketplace, run `codex plugin marketplace upgrade kmc-rules`.
-For a manual copy, replace or remove only the copied `kmc-rules` folder.
+For a manual copy, replace or remove the copied `kmc-rules` and `kmc-refactor` folders.
