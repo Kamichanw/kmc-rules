@@ -55,11 +55,13 @@ Keep an existing role-directory name (such as `config/` for `configs/`).
 
 ## Code organization
 
-**Put new code where its role lives:** in the owning module or a new module for a new role—not whichever file the task opened.
+**Organize modules and subpackages by role.** Give each module one semantic role: put code in the owning module (or a new module for a new role) rather than whichever file the task opened, and split multi-role modules or classes into focused collaborators. When a role or domain outgrows one module or spans several related modules (e.g., prefix-grouped `eval_runner.py`, `eval_metrics.py`), promote it into a subpackage (`<pkg>/<domain>/`). Keep both levels cohesive: don't shatter related code into tiny modules, and similarly avoid fragmented or over-nested subpackages (such as single-file subpackages or directories of trivial files)—form or nest a subpackage only when it groups multiple substantial modules.
 
-**Reuse before adding.** Store each fact once (derive rather than mirror), prefer native dependency facilities, and reuse existing helpers or setup/teardown mechanisms. Extract a shared abstraction once a second real use clarifies the contract, and split multi-role modules or classes into focused collaborators.
+**Keep shared utilities as leaf modules.** Place general-purpose helpers called across unrelated modules in a standalone module (e.g., `<pkg>/utils.py`), or split `<pkg>/utils/` by coarse capability areas (e.g., `io.py`, `text.py`) once each area is substantial, keeping uncategorized utilities in `<pkg>/utils/__init__.py`. Utility modules must be leaf modules: depend only on the standard library and third-party packages, never on business or domain code.
 
-**Avoid gratuitous indirection.** Inline trivial single-use wrappers, forwarding functions, and pointless locals that add hops without clarifying intent. Keep class-specific helpers on the class (`@property` for cheap state-derived accessors).
+**Reuse before adding.** Store each fact once (derive rather than mirror), prefer native dependency facilities, and reuse existing helpers or setup/teardown mechanisms. Extract a shared helper or abstraction once a second real use clarifies a non-trivial contract—if reused logic is just a few simple lines with no shared invariant to keep in sync, prefer repeating it at each call site over coupling callers through a trivial helper.
+
+**Avoid gratuitous indirection.** Inline trivial wrappers, forwarding functions, and pointless locals that add hops without clarifying intent. Keep class-specific helpers on the class (`@property` for cheap state-derived accessors).
 
 **Mark visibility by production use.** Prefix internal helpers, class members, and internal subclass-only hooks with `_`, even when tests access them (excluding dataclass/Pydantic fields). Leave public APIs and library extension hooks unprefixed, and fully type-annotate public functions and methods.
 
@@ -67,7 +69,7 @@ Keep an existing role-directory name (such as `config/` for `configs/`).
 
 ## Repository layout
 
-**Group directories by role.** Split `<pkg>/`, `tests/`, and optional role directories once files serve distinct purposes (`configs/` groups by config domain); create optional directories only when needed:
+**Group directories by role.** Split `<pkg>/`, `tests/`, and optional role directories into subdirectories once files serve distinct purposes and each group is substantial (`configs/` groups by config domain); create optional directories only when needed:
 
 | Directory | Holds | Rules |
 |---|---|---|

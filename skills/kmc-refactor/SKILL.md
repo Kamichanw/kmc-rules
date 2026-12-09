@@ -22,7 +22,7 @@ Bring existing code in line with `kmc-rules` without changing what it computes. 
 
 ## 2. Map the scope
 
-Trace each entry point or public workflow in scope end to end to map module/class roles, cross-module contracts, boundary schemas, and duplicated logic. Optionally run `python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --locations` (replacing `<skill-dir>` with this skill's directory) upfront to surface mechanical signals in scope.
+Trace each entry point or public workflow in scope end to end to map module, subpackage, and class roles, cross-module contracts, boundary schemas, and duplicated logic. Optionally run `python3 <skill-dir>/../kmc-rules/scripts/kmc_scan.py --locations` (replacing `<skill-dir>` with this skill's directory) upfront to surface mechanical signals in scope.
 
 ## 3. Establish a baseline
 
@@ -34,8 +34,8 @@ If structural changes are needed, present the plan (roles, `old → new` moves, 
 
 Execute incrementally, keeping tests passing and baseline behavior intact:
 
-1. Consolidate duplicated logic and trim dead internal code (tighten unnecessary one-to-many generalizations when only one real case exists; when unifying diverging copies, note the intended behavior change and add a regression test).
-2. Reorganize modules and classes by role.
+1. Consolidate non-trivial duplicated logic and trim dead internal code (tighten unnecessary one-to-many generalizations when only one real case exists; when unifying diverging copies, note the intended behavior change and add a regression test).
+2. Reorganize modules, subpackages, and classes by role (promoting multi-module domains into subpackages, keeping shared utilities as leaf modules, and merging overly fragmented modules or subpackages).
 3. At `full`, adopt the standard dependencies and layout where applicable (keeping `src/<pkg>/` when already used).
 4. Apply the remaining `kmc-rules` sections across scope.
 
