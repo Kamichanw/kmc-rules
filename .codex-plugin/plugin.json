@@ -1,7 +1,7 @@
 {
   "name": "kmc-rules",
   "version": "0.1.0",
-  "description": "Kamichanw's research codebase rules for coding agents.",
+  "description": "Kamichanw's Python codebase rules for coding agents.",
   "author": {
     "name": "Kamichanw",
     "url": "https://github.com/Kamichanw"
@@ -10,13 +10,15 @@
   "repository": "https://github.com/Kamichanw/kmc-rules",
   "license": "MIT",
   "skills": "./skills/",
+  "hooks": "./hooks/claude-codex-hooks.json",
   "interface": {
     "displayName": "kmc-rules",
-    "shortDescription": "Kamichanw's research codebase rules",
+    "shortDescription": "Kamichanw's Python codebase rules",
     "developerName": "Kamichanw",
     "category": "Productivity",
     "capabilities": [
-      "Instructions"
+      "Instructions",
+      "Lifecycle hooks"
     ]
   }
 }

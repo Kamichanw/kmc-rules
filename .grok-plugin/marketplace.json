@@ -8,7 +8,7 @@
     {
       "name": "kmc-rules",
       "source": "./skills",
-      "description": "Kamichanw's research codebase rules for coding agents.",
+      "description": "Kamichanw's Python codebase rules for coding agents.",
       "category": "productivity"
     }
   ]
